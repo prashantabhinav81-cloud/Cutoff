@@ -1,0 +1,53 @@
+name: Build Cutoff APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack the project
+        shell: bash
+        run: |
+          ZIP="$(ls cutoff*.zip | head -n 1)"
+          echo "Using: $ZIP"
+          unzip -q "$ZIP" -d project
+          ls project
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build
+        shell: bash
+        working-directory: project
+        run: gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cutoff-APK
+          path: project/app/build/outputs/apk/release/*.apk
+
+      - name: Show errors on the summary page
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "## Files in the repo"
+            echo '```'
+            ls -la
+            echo '```'
+            echo "## Build errors"
+            echo '```'
+            grep -E "^e: |error:|What went wrong|Execution failed|FAILED" -A4 build.log 2>/dev/null | head -60 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
